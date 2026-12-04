@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auditLog } from "@/lib/audit";
 import { requireSession, badRequest } from "@/lib/api";
+import { alertOnFeedback } from "@/lib/notify";
 
 const avg = (xs: (number | null)[]) => {
   const v = xs.filter((x): x is number => typeof x === "number");
@@ -9,7 +10,7 @@ const avg = (xs: (number | null)[]) => {
 };
 
 export async function GET() {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const [feedback, customers] = await Promise.all([
     prisma.feedback.findMany({ include: { customer: { select: { id: true, name: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
@@ -38,7 +39,7 @@ function rating(v: unknown) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const { session } = auth;
   const b = await req.json().catch(() => ({}));
@@ -60,10 +61,11 @@ export async function POST(req: NextRequest) {
         collectionRating: collection,
         comment: b.comment ? String(b.comment) : null,
         bridal: Boolean(b.bridal),
-        source: b.source ? String(b.source) : "MOCK_WHATSAPP",
+        source: b.source ? String(b.source) : "STAFF",
       },
     });
     await auditLog("CREATE", "Feedback", fb.id, session.userId, { nps });
+    await alertOnFeedback(fb);
     return NextResponse.json(fb, { status: 201 });
   }
 

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, fmtDateTime, toLocalInput } from "@/lib/client";
 import { Badge, Field, Notice, PageHeader } from "@/components/ui";
+import { t } from "@/lib/i18n";
 
 type Shift = { id: string; task: string | null; notes: string | null; plannedStart: string; plannedEnd: string; user: { id: string; name: string; role: string }; rack: { code: string; name: string } | null };
 type User = { id: string; name: string; role: string };
@@ -44,7 +45,7 @@ export default function ShiftsPage() {
     setMessage(null);
     try {
       await apiFetch("/api/shifts", { method: "POST", json: { ...form, plannedStart: new Date(form.plannedStart).toISOString(), plannedEnd: new Date(form.plannedEnd).toISOString() } });
-      setMessage("Shift created.");
+      setMessage("Shift created and the staff member has been notified.");
       load();
     } catch (err) {
       setError((err as Error).message);
@@ -62,7 +63,7 @@ export default function ShiftsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Floor calendar" title="Staff shifts" description="Plan who covers which rack and when. Overlapping shifts for the same person are rejected." />
+      <PageHeader eyebrow={t("shifts.eyebrow")} title={t("shifts.title")} description="Plan who covers which rack and when. Overlapping shifts for the same person are rejected." />
       <Notice error={error} message={message} />
       <form onSubmit={create} className="card grid gap-4 p-5 md:grid-cols-6">
         <div className="md:col-span-2">

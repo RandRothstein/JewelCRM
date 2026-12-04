@@ -2,8 +2,8 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import type { Role } from "@prisma/client";
 import { ROLE_NAV } from "@/lib/roles";
+import { getJwtSecret } from "@/lib/secrets";
 
-const key = new TextEncoder().encode(process.env.JWT_SECRET || "local-development-secret-change-in-production");
 export type Session = {
   userId: string;
   email: string;
@@ -18,7 +18,7 @@ export async function createSession(payload: Session) {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("12h")
-    .sign(key);
+    .sign(getJwtSecret());
   (await cookies()).set("jewelcrm_session", token, {
     httpOnly: true,
     sameSite: "lax",
@@ -32,7 +32,7 @@ export async function getSession(): Promise<Session | null> {
   const token = (await cookies()).get("jewelcrm_session")?.value;
   if (!token) return null;
   try {
-    return (await jwtVerify(token, key)).payload as unknown as Session;
+    return (await jwtVerify(token, getJwtSecret())).payload as unknown as Session;
   } catch {
     return null;
   }

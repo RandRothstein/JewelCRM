@@ -4,6 +4,7 @@ import { getSetting, getSettingNumber } from "@/lib/settings";
 import { getLatestRates, computeProductPrice } from "@/lib/rates";
 import { createPaymentLink } from "@/lib/adapters/payments";
 import { refreshCustomerStage } from "@/lib/stages";
+import { attribute } from "@/lib/attribution";
 
 export type CreateHoldResult =
   | { ok: true; hold: Awaited<ReturnType<typeof prisma.hold.create>>; depositPaymentUrl?: string | null }
@@ -67,11 +68,13 @@ export async function createHold(input: {
     depositPaymentUrl = payment.paymentUrl;
   }
 
+  const campaignId = await attribute(customer.id, "hold");
   await auditLog("CREATE", "Hold", hold.id, input.actorId ?? null, {
     productId: product.id,
     customerId: customer.id,
     lockedPrice: price,
     depositAmount,
+    campaignId,
   });
   await refreshCustomerStage(customer.id);
   return { ok: true, hold, depositPaymentUrl };

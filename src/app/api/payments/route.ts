@@ -7,7 +7,7 @@ import { requireSession, badRequest } from "@/lib/api";
 const PAN_THRESHOLD = 200000;
 
 export async function GET() {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const payments = await prisma.payment.findMany({
     include: { customer: { select: { id: true, name: true } } },
@@ -18,7 +18,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const b = await req.json().catch(() => ({}));
   const amount = Number(b.amount);

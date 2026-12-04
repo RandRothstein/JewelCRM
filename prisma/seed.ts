@@ -1,7 +1,7 @@
-import { PrismaClient, Role, CustomerStage } from "@prisma/client";
+import { Role, CustomerStage } from "@prisma/client";
 import bcrypt from "bcryptjs";
-
-const prisma = new PrismaClient();
+import { prisma } from "../src/lib/prisma";
+import { recordSale, recordReturn } from "../src/lib/sales";
 
 const users = [
   ["Jewel Owner", "owner@jewelcrm.local", "Owner@123", Role.OWNER, true, "+919900000001"],
@@ -13,6 +13,9 @@ const users = [
 ] as const;
 
 async function main() {
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_SEED_IN_PRODUCTION !== "true") {
+    throw new Error("Refusing to run demo seed in production. Use scripts/create-admin.ts or set ALLOW_SEED_IN_PRODUCTION=true.");
+  }
   for (const [name, email, password, role, requires2fa, phone] of users) {
     await prisma.user.upsert({
       where: { email },
@@ -55,7 +58,7 @@ async function main() {
   const customers = [
     { name: "Ananya Sharma", phone: "+919810001001", email: "ananya@example.com", preferredMetal: "22K Gold", notes: "Wedding in February", stage: CustomerStage.ESTIMATED, whatsappOptIn: true, source: "WALK_IN" },
     { name: "Riya Mehta", phone: "+919810001002", email: "riya@example.com", preferredMetal: "Diamond", notes: "Prefers minimal designs", stage: CustomerStage.INTERESTED, whatsappOptIn: true, source: "WHATSAPP" },
-    { name: "Vikram Khanna", phone: "+919810001003", email: "vikram@example.com", preferredMetal: "Platinum", notes: "Anniversary shopper", stage: CustomerStage.CUSTOMER, whatsappOptIn: true, source: "WALK_IN", totalSpend: 185000, purchaseCount: 1 },
+    { name: "Vikram Khanna", phone: "+919810001003", email: "vikram@example.com", preferredMetal: "Platinum", notes: "Anniversary shopper", stage: CustomerStage.CUSTOMER, whatsappOptIn: true, source: "WALK_IN" },
     { name: "Event Lead Priya", phone: "+919810001004", preferredMetal: "22K Gold", notes: "Gift hamper list", stage: CustomerStage.LEAD, whatsappOptIn: false, source: "EVENT_LIST" },
   ];
   for (const data of customers) {
@@ -67,9 +70,9 @@ async function main() {
     await prisma.loyaltyAccount.upsert({
       where: { customerId: customer.id },
       update: {},
-      create: { customerId: customer.id, points: data.purchaseCount ? 1250 : 0 },
+      create: { customerId: customer.id, points: 0 },
     });
-    if (data.whatsappOptIn) {
+    if (data.whatsappOptIn && !(await prisma.consent.count({ where: { customerId: customer.id, channel: "WHATSAPP" } }))) {
       await prisma.consent.create({
         data: { customerId: customer.id, channel: "WHATSAPP", granted: true, source: data.source },
       });
@@ -77,12 +80,13 @@ async function main() {
   }
 
   const sales = await prisma.user.findUniqueOrThrow({ where: { email: "sales@jewelcrm.local" } });
+  const sales2 = await prisma.user.findUniqueOrThrow({ where: { email: "sales2@jewelcrm.local" } });
   const greeter = await prisma.user.findUniqueOrThrow({ where: { email: "greeter@jewelcrm.local" } });
   const month = new Date().toISOString().slice(0, 7);
 
   await prisma.target.upsert({
     where: { userId_month_metric: { userId: sales.id, month, metric: "Revenue" } },
-    update: { goal: 2500000, achieved: 1420000 },
+    update: { goal: 2500000 },
     create: { userId: sales.id, month, metric: "Revenue", goal: 2500000, achieved: 1420000 },
   });
   const target = await prisma.target.findUniqueOrThrow({
@@ -97,12 +101,43 @@ async function main() {
     ],
   });
 
+  const todayStart = new Date();
+  todayStart.setHours(10, 0, 0, 0);
+  const todayEnd = new Date();
+  todayEnd.setHours(19, 0, 0, 0);
+  if (todayEnd.getTime() <= Date.now()) todayEnd.setHours(22, 0, 0, 0);
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
   const tomorrowEnd = new Date(tomorrow);
   tomorrowEnd.setHours(19, 0, 0, 0);
   await prisma.staffShift.deleteMany();
+  await prisma.staffShift.create({
+    data: {
+      userId: sales.id,
+      rackId: rack.id,
+      task: "Bridal counter",
+      plannedStart: todayStart,
+      plannedEnd: todayEnd,
+    },
+  });
+  await prisma.staffShift.create({
+    data: {
+      userId: sales2.id,
+      rackId: rack2.id,
+      task: "Everyday counter",
+      plannedStart: todayStart,
+      plannedEnd: todayEnd,
+    },
+  });
+  await prisma.staffShift.create({
+    data: {
+      userId: greeter.id,
+      task: "Front desk",
+      plannedStart: todayStart,
+      plannedEnd: todayEnd,
+    },
+  });
   await prisma.staffShift.create({
     data: {
       userId: sales.id,
@@ -144,6 +179,16 @@ async function main() {
     ["lapsedDays", "180", "Days without activity before LAPSED"],
     ["practiceMode", "true", "Messages only to staff phones"],
     ["goldRateSource", "MANUAL", "MANUAL or BILLING"],
+    ["waQualityRating", "80", "WhatsApp number quality (0-100); updated by Meta webhook"],
+    ["waQualityPauseBelow", "40", "Pause marketing sends when quality is below this"],
+    ["waQualityThrottleBelow", "70", "Throttle marketing sends when quality is below this"],
+    ["waLowQualityDailyCap", "50", "Max marketing messages per day while throttled"],
+    ["attributionDays", "14", "Days after a campaign message that holds, visits, payments and sales count toward it"],
+    ["npsDelayHours", "2", "Hours after a visit ends before the NPS request is sent"],
+    ["bookingReminderHours", "1", "Hours before a booking for the second reminder (first is the day before)"],
+    ["jobsIntervalMinutes", "15", "How often background jobs run when JOBS_ENABLED=true"],
+    ["ownerAlertPhone", "+919900000001", "Phone that receives unhappy/bridal feedback alerts"],
+    ["couponOwnerApprovalAbove", "50000", "Coupons above this value need the owner"],
   ];
   for (const [key, value, description] of settings) {
     await prisma.setting.upsert({
@@ -167,7 +212,120 @@ async function main() {
     create: { token: "demo", expiresAt: new Date(Date.now() + 365 * 86400000) },
   });
 
+  await seedDemoActivity();
   console.log("Seed complete.");
+}
+
+/** Sample estimate, campaign, sales, return and coupons so every flow has data. Safe to re-run. */
+async function seedDemoActivity() {
+  const byPhone = (phone: string) => prisma.customer.findUniqueOrThrow({ where: { phone } });
+  const ananya = await byPhone("+919810001001");
+  const riya = await byPhone("+919810001002");
+  const vikram = await byPhone("+919810001003");
+  const sales = await prisma.user.findUniqueOrThrow({ where: { email: "sales@jewelcrm.local" } });
+  const greeter = await prisma.user.findUniqueOrThrow({ where: { email: "greeter@jewelcrm.local" } });
+  const necklace = await prisma.product.findUniqueOrThrow({ where: { sku: "JWL-1001" } });
+
+  // Ananya: an ended bridal visit with an open estimate, and an NPS request awaiting her reply.
+  if (!(await prisma.visit.count({ where: { customerId: ananya.id } }))) {
+    const rate = 7200;
+    const quoted = Math.round(necklace.weightGrams * rate + necklace.makingCharge + necklace.stoneValue);
+    await prisma.visit.create({
+      data: {
+        customerId: ananya.id,
+        greeterId: greeter.id,
+        assignedCroId: sales.id,
+        reason: "Wedding shopping",
+        purpose: "Wedding shopping",
+        outcome: "ESTIMATE",
+        startedAt: new Date(Date.now() - 26 * 3600000),
+        endedAt: new Date(Date.now() - 25 * 3600000),
+        feedbackRequestedAt: new Date(Date.now() - 20 * 3600000),
+        items: { create: { productId: necklace.id, interest: "High" } },
+        estimates: {
+          create: {
+            customerId: ananya.id,
+            itemsJson: "[]",
+            subtotal: quoted,
+            total: quoted,
+            goldRateUsed: rate,
+            validUntil: new Date(Date.now() + 6 * 86400000),
+            createdAt: new Date(Date.now() - 25 * 3600000),
+            lines: {
+              create: { productId: necklace.id, label: `${necklace.name} (${necklace.sku})`, weightGrams: necklace.weightGrams, makingCharge: necklace.makingCharge, stoneValue: necklace.stoneValue, goldRate: rate, quotedPrice: quoted },
+            },
+            saleLinks: { create: { token: "ananya-estimate", expiresAt: new Date(Date.now() + 6 * 86400000) } },
+          },
+        },
+      },
+    });
+  }
+
+  // A sent festive campaign with an offer code; Riya buys within the attribution window.
+  let campaign = await prisma.campaign.findFirst({ where: { name: "Festive preview" } });
+  if (!campaign) {
+    campaign = await prisma.campaign.create({
+      data: {
+        name: "Festive preview",
+        templateType: "FESTIVE",
+        goal: "Drive 10 visits",
+        status: "SENT",
+        startsAt: new Date(Date.now() - 3 * 86400000),
+        segmentJson: JSON.stringify({ stages: ["INTERESTED", "CUSTOMER"], message: "Hi {name}, our festive collection is here. {link}" }),
+        messagesSent: 2,
+        messagesRead: 1,
+        costAmount: 1.72,
+        offers: {
+          create: { title: "Festive making offer", code: "CMP-FEST8", discountType: "PERCENT", discountValue: 8, validFrom: new Date(Date.now() - 3 * 86400000), validUntil: new Date(Date.now() + 11 * 86400000) },
+        },
+      },
+    });
+    for (const c of [riya, vikram]) {
+      await prisma.messageLog.create({
+        data: {
+          campaignId: campaign.id,
+          customerId: c.id,
+          channel: "WHATSAPP_TEMPLATE",
+          recipient: c.phone,
+          body: `Hi ${c.name}, our festive collection is here. Use code CMP-FEST8.`,
+          status: c.id === riya.id ? "READ" : "DELIVERED",
+          costAmount: 0.86,
+          providerRef: `seed-${c.id}`,
+          sentAt: new Date(Date.now() - 3 * 86400000),
+          createdAt: new Date(Date.now() - 3 * 86400000),
+        },
+      });
+    }
+  }
+
+  // Earlier seeds stored Vikram's purchase as raw totals; start from zero so the seeded bill counts once.
+  if (!(await prisma.saleImport.findUnique({ where: { externalRef: "JM-1001" } }))) {
+    await prisma.customer.update({ where: { id: vikram.id }, data: { totalSpend: 0, purchaseCount: 0 } });
+  }
+  await recordSale({ externalRef: "JM-1001", amount: 185000, customerId: vikram.id, croUserId: sales.id, category: "Bangles", weightGrams: 18, makingCharge: 15000, stoneValue: 0, soldAt: new Date(Date.now() - 2 * 86400000), source: "IMPORT" });
+  await recordSale({ externalRef: "JM-1002", amount: 92000, customerId: riya.id, croUserId: sales.id, category: "Ring", weightGrams: 4.1, makingCharge: 9000, stoneValue: 41000, soldAt: new Date(Date.now() - 86400000), source: "IMPORT" });
+  await recordReturn({ externalRef: "JM-1001-R1", returnOfRef: "JM-1001", amount: 20000, source: "IMPORT" });
+
+  const vikramAccount = await prisma.loyaltyAccount.findUniqueOrThrow({ where: { customerId: vikram.id } });
+  const coupons = [
+    { code: "JC-DEMO2000", value: 2000, status: "USED", usedInBill: "JM-1001", usedAt: new Date() },
+    { code: "JC-DEMO1500", value: 1500, status: "USED", usedInBill: "JM-9999", usedAt: new Date() },
+    { code: "JC-DEMO1000", value: 1000, status: "ACTIVE", usedInBill: null, usedAt: null },
+  ];
+  for (const c of coupons) {
+    await prisma.coupon.upsert({
+      where: { code: c.code },
+      update: { status: c.status, usedInBill: c.usedInBill, usedAt: c.usedAt },
+      create: {
+        ...c,
+        accountId: vikramAccount.id,
+        customerId: vikram.id,
+        qrPayload: `jewelcrm://coupon/${c.code}`,
+        scopeJson: JSON.stringify({ appliesTo: "MAKING_CHARGE" }),
+        expiresAt: new Date(Date.now() + 30 * 86400000),
+      },
+    });
+  }
 }
 
 main().finally(() => prisma.$disconnect());

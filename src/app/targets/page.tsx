@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { Badge, PageHeader, ProgressBar } from "@/components/ui";
+import { t } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function TargetsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Performance" title="Targets & incentives" description={`Progress for ${month}. Markers on each bar show incentive tier thresholds.`} />
+      <PageHeader eyebrow={t("targets.eyebrow")} title={t("targets.title")} description={`Progress for ${month}. Markers on each bar show incentive tier thresholds. Returns recorded this month are deducted from the achieved amount.`} />
       {targets.length === 0 && <div className="card p-6 text-sm text-stone-500">No targets set for this month.</div>}
       <div className="grid gap-5 lg:grid-cols-2">
         {targets.map((t) => {

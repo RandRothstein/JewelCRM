@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, inr } from "@/lib/client";
 import { Field, Notice, PageHeader } from "@/components/ui";
+import { t } from "@/lib/i18n";
 
 type Cost = { id: string; month: string; category: string; label: string; amount: number; units: number; notes: string | null };
 
@@ -52,7 +53,7 @@ export default function CostsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Finance settings" title="Monthly costs" description="Operating lines (including automatic WhatsApp message costs) that shape contribution and campaign ROI.">
+      <PageHeader eyebrow={t("settings.eyebrow")} title={t("monthlyCosts")} description="Operating lines (including automatic WhatsApp message costs) that shape contribution and campaign ROI.">
         <div className="flex items-center gap-3">
           <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
           <a href="/settings" className="soft-button whitespace-nowrap">← Settings</a>

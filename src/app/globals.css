@@ -1,16 +1,122 @@
 @import "tailwindcss";
 
-:root { --cream: #fbf7ef; --paper: #fffdfa; --gold: #b8872f; --gold-deep: #7d571b; --charcoal: #292724; --muted: #746f66; }
+:root {
+  --bg: #f4f7f5;
+  --paper: #ffffff;
+  --surface-tint: #edf3ef;
+  --emerald: #0f4c3a;
+  --emerald-deep: #093024;
+  --emerald-soft: #e6f2ed;
+  --champagne: #c9a24d;
+  --champagne-soft: #f5ebd4;
+  --ink: #16241e;
+  --muted: #5a6b63;
+  --border: #d7e2dc;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--cream); color: var(--charcoal); font-family: Arial, Helvetica, sans-serif; }
+body {
+  margin: 0;
+  background: radial-gradient(circle at top right, rgba(201, 162, 77, 0.08), transparent 36%), var(--bg);
+  color: var(--ink);
+  font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
 button, input, select, textarea { font: inherit; }
-.card { border: 1px solid #eadfcd; background: rgba(255,253,250,.94); border-radius: 18px; box-shadow: 0 12px 32px rgba(73,52,21,.06); }
-.eyebrow { color: var(--gold-deep); font-size: .72rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
-.gold-button { display:inline-flex; align-items:center; justify-content:center; border-radius:999px; background:#a97926; color:white; padding:.72rem 1.15rem; font-weight:700; border:0; cursor:pointer; }
-.soft-button { display:inline-flex; align-items:center; justify-content:center; border-radius:999px; border:1px solid #dfceb2; background:white; color:#4b4235; padding:.68rem 1rem; font-weight:700; }
-.table-wrap { overflow-x:auto; }
-table { width:100%; border-collapse:collapse; }
-th { color:#766954; font-size:.74rem; letter-spacing:.08em; text-transform:uppercase; text-align:left; padding:.8rem; }
-td { border-top:1px solid #eee4d4; padding:.9rem .8rem; }
-input, select, textarea { width:100%; border:1px solid #dfd3c0; border-radius:12px; background:white; padding:.7rem .85rem; outline:none; }
-input:focus, select:focus, textarea:focus { border-color:#b8872f; box-shadow:0 0 0 3px rgba(184,135,47,.12); }
+
+.card {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgba(9, 48, 36, 0.06);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(9, 48, 36, 0.11);
+  border-color: #b8cdc2;
+}
+
+.eyebrow {
+  color: var(--emerald);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.gold-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--emerald) 0%, #15664e 100%);
+  color: #ffffff;
+  padding: .72rem 1.2rem;
+  font-weight: 700;
+  border: 1px solid rgba(201, 162, 77, 0.35);
+  box-shadow: 0 6px 16px rgba(15, 76, 58, 0.22);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.gold-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(15, 76, 58, 0.3);
+  filter: brightness(1.06);
+}
+.gold-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(201, 162, 77, 0.45);
+}
+
+.soft-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  border: 1px solid #c7d6ce;
+  background: #ffffff;
+  color: var(--emerald-deep);
+  padding: .68rem 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+.soft-button:hover {
+  background: var(--emerald-soft);
+  border-color: var(--emerald);
+  transform: translateY(-1px);
+}
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th {
+  color: var(--muted);
+  font-size: .74rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: .8rem;
+}
+td {
+  border-top: 1px solid #e3ece7;
+  padding: .9rem .8rem;
+}
+
+input, select, textarea {
+  width: 100%;
+  border: 1px solid #cbd8d1;
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink);
+  padding: .7rem .85rem;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--emerald);
+  box-shadow: 0 0 0 3px rgba(15, 76, 58, 0.14);
+}

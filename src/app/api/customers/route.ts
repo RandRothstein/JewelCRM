@@ -8,7 +8,7 @@ import { requireSession, badRequest, normalizePhone } from "@/lib/api";
 const STAGES: CustomerStage[] = ["LEAD", "PROSPECT", "INTERESTED", "ESTIMATED", "CUSTOMER", "REPEAT", "LAPSED"];
 
 export async function GET(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "MARKETING_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const stage = req.nextUrl.searchParams.get("stage");
   const q = (req.nextUrl.searchParams.get("q") || "").trim();
@@ -22,11 +22,11 @@ export async function GET(req: NextRequest) {
     take: 500,
   });
   const counts = await prisma.customer.groupBy({ by: ["stage"], _count: true });
-  return NextResponse.json({ customers, stageCounts: Object.fromEntries(counts.map((c) => [c.stage, c._count])) });
+  return NextResponse.json({ role: auth.session.role, customers, stageCounts: Object.fromEntries(counts.map((c) => [c.stage, c._count])) });
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const { session } = auth;
   const b = await req.json().catch(() => ({}));

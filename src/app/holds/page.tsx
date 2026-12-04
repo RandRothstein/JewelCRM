@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, inr, fmtDateTime } from "@/lib/client";
 import { Badge, Field, Notice, PageHeader } from "@/components/ui";
+import { t } from "@/lib/i18n";
 
 type Hold = {
   id: string;
@@ -10,6 +11,7 @@ type Hold = {
   lockedPrice: number;
   depositAmount: number;
   depositPolicy: string;
+  depositPaidAt: string | null;
   expiresAt: string;
   customer: { name: string; phone: string };
   product: { name: string; sku: string };
@@ -54,7 +56,7 @@ export default function HoldsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Reservations" title="Product holds" description={`Reserve a piece for 24 hours at a locked gold rate and price. Maximum ${maxActive} active holds per customer; high-value holds need a deposit.`} />
+      <PageHeader eyebrow={t("holds.eyebrow")} title={t("holds.title")} description={`Reserve a piece for 24 hours at a locked gold rate and price. Maximum ${maxActive} active holds per customer; high-value holds need a deposit.`} />
       <Notice error={error} message={message} />
 
       <form
@@ -89,13 +91,16 @@ export default function HoldsPage() {
                 <td><div className="font-semibold">{h.customer.name}</div><div className="text-xs text-stone-500">{h.customer.phone}</div></td>
                 <td>{h.product.name}<div className="text-xs text-stone-500">{h.product.sku}</div></td>
                 <td>{inr(h.lockedPrice)}<div className="text-xs text-stone-500">@ {inr(h.lockedGoldRate)}/g</div></td>
-                <td>{h.depositAmount ? `${inr(h.depositAmount)} (${h.depositPolicy})` : "—"}</td>
+                <td>
+                  {h.depositAmount ? `${inr(h.depositAmount)} (${h.depositPolicy})` : "—"}
+                  {h.depositAmount > 0 && <div className="mt-1"><Badge tone={h.depositPaidAt ? "green" : "amber"}>{h.depositPaidAt ? "Deposit paid" : "Deposit pending"}</Badge></div>}
+                </td>
                 <td>{fmtDateTime(h.expiresAt)}</td>
                 <td><Badge tone={h.status === "ACTIVE" ? "green" : h.status === "CONVERTED" ? "gold" : "stone"}>{h.status}</Badge></td>
                 <td className="whitespace-nowrap">
                   {h.status === "ACTIVE" && (
                     <>
-                      <button className="mr-3 text-sm font-semibold text-[#8b621f]" onClick={() => act({ action: "extend", holdId: h.id }, "Hold extended.")}>Extend</button>
+                      <button className="mr-3 text-sm font-semibold text-[#0f4c3a]" onClick={() => act({ action: "extend", holdId: h.id }, "Hold extended.")}>Extend</button>
                       <button className="text-sm font-semibold text-red-700" onClick={() => act({ action: "cancel", holdId: h.id, reason: "Cancelled from holds desk" }, "Hold cancelled.")}>Cancel</button>
                     </>
                   )}

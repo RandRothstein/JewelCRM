@@ -1,12 +1,31 @@
 "use client";
+import { enqueueOffline } from "@/lib/offline-queue";
 
-export async function apiFetch<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
-  const { json, ...rest } = init || {};
-  const res = await fetch(url, {
-    ...rest,
-    headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...(rest.headers || {}) },
-    body: json !== undefined ? JSON.stringify(json) : rest.body,
-  });
+export type Queued = { queued: true };
+
+/**
+ * JSON fetch helper. With `offlineQueue: true`, a request made while offline (or that fails
+ * at the network level) is saved on the device and `{ queued: true }` is returned instead.
+ */
+export async function apiFetch<T = unknown>(url: string, init?: RequestInit & { json?: unknown; offlineQueue?: boolean }): Promise<T> {
+  const { json, offlineQueue, ...rest } = init || {};
+  const queue = () => {
+    enqueueOffline({ url, method: rest.method || "POST", body: json });
+    return { queued: true } as T;
+  };
+  if (offlineQueue && typeof navigator !== "undefined" && navigator.onLine === false) return queue();
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...rest,
+      headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...(rest.headers || {}) },
+      body: json !== undefined ? JSON.stringify(json) : rest.body,
+    });
+  } catch (e) {
+    if (offlineQueue) return queue();
+    throw e;
+  }
   let data: unknown = null;
   try {
     data = await res.json();
@@ -19,6 +38,8 @@ export async function apiFetch<T = unknown>(url: string, init?: RequestInit & { 
   }
   return data as T;
 }
+
+export const isQueued = (v: unknown): v is Queued => Boolean(v && typeof v === "object" && (v as Queued).queued === true);
 
 export const inr = (n: number | null | undefined) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 

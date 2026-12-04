@@ -1,19 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { auditLog } from "@/lib/audit";
-import { confirmPayment } from "@/lib/adapters/payments";
-import { refreshCustomerStage } from "@/lib/stages";
+import { markPaymentPaid, paymentProvider } from "@/lib/adapters/payments";
 
-/** Public mock payment gateway callback (the payment link points here). */
+/** Mock gateway "pay" page that the mock payment link points to. Disabled with a real provider. */
 async function confirm(ref: string | null) {
+  if (paymentProvider() !== "mock") return { status: 404, body: { error: "Payments are confirmed by the provider webhook" } };
   if (!ref) return { status: 400, body: { error: "ref is required" } };
-  const existing = await prisma.payment.findUnique({ where: { providerRef: ref } });
-  if (!existing) return { status: 404, body: { error: "Payment not found" } };
-  if (existing.status === "PAID") return { status: 200, body: { ok: true, alreadyPaid: true, payment: existing } };
-  const payment = await confirmPayment(ref);
-  await auditLog("CONFIRM", "Payment", payment.id, null, { amount: payment.amount, purpose: payment.purpose });
-  if (payment.customerId) await refreshCustomerStage(payment.customerId);
-  return { status: 200, body: { ok: true, payment } };
+  const r = await markPaymentPaid(ref, "MOCK_CONFIRM");
+  if (!r.ok) return { status: r.status, body: { error: r.error } };
+  return { status: 200, body: { ok: true, alreadyPaid: r.alreadyPaid, payment: r.payment } };
 }
 
 export async function GET(req: NextRequest) {

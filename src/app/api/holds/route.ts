@@ -8,7 +8,7 @@ import { refreshCustomerStage } from "@/lib/stages";
 import { requireSession, badRequest } from "@/lib/api";
 
 export async function GET() {
-  const auth = await requireSession();
+  const auth = await requireSession(["SALES_CRO", "MANAGER", "OWNER", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const [holds, customers, products, rates, maxActive] = await Promise.all([
     prisma.hold.findMany({ include: { customer: true, product: true }, orderBy: { createdAt: "desc" }, take: 200 }),
@@ -26,7 +26,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["SALES_CRO", "MANAGER", "OWNER", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const { session } = auth;
   const b = await req.json().catch(() => ({}));

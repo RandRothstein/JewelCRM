@@ -42,28 +42,44 @@ enum HoldStatus {
 }
 
 model User {
-  id              String             @id @default(cuid())
-  name            String
-  email           String             @unique
-  phone           String?
-  passwordHash    String
-  role            Role
-  active          Boolean            @default(true)
-  requires2fa     Boolean            @default(false)
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-  shifts          StaffShift[]
-  targets         Target[]
-  visitsAsStaff   Visit[]            @relation("VisitStaff")
-  visitsGreeter   Visit[]            @relation("VisitGreeter")
-  visitsAssigned  Visit[]            @relation("VisitAssignedCro")
-  bookings        Booking[]          @relation("BookingAssignee")
-  auditLogs       AuditLog[]
-  otpRequests     OtpAccessRequest[]
-  loginOtps       LoginOtp[]
-  salesCredited   SaleImport[]
-  stockChecks     StockCheck[]
-  feedbackOwned   Feedback[]         @relation("FeedbackOwner")
+  id             String             @id @default(cuid())
+  name           String
+  email          String             @unique
+  phone          String?
+  passwordHash   String
+  role           Role
+  active         Boolean            @default(true)
+  requires2fa    Boolean            @default(false)
+  totpSecret     String?
+  totpEnabled    Boolean            @default(false)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  shifts         StaffShift[]
+  targets        Target[]
+  visitsAsStaff  Visit[]            @relation("VisitStaff")
+  visitsGreeter  Visit[]            @relation("VisitGreeter")
+  visitsAssigned Visit[]            @relation("VisitAssignedCro")
+  bookings       Booking[]          @relation("BookingAssignee")
+  auditLogs      AuditLog[]
+  otpRequests    OtpAccessRequest[]
+  loginOtps      LoginOtp[]
+  salesCredited  SaleImport[]
+  stockChecks    StockCheck[]
+  feedbackOwned  Feedback[]         @relation("FeedbackOwner")
+  notifications  Notification[]
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
 }
 
 model LoginOtp {
@@ -169,52 +185,52 @@ model StockCheck {
 }
 
 model StockMismatch {
-  id             String     @id @default(cuid())
-  stockCheckId   String
-  productId      String?
-  expectedQty    Int
-  actualQty      Int
-  resolved       Boolean    @default(false)
-  approvedById   String?
-  approvedAt     DateTime?
-  notes          String?
-  stockCheck     StockCheck @relation(fields: [stockCheckId], references: [id], onDelete: Cascade)
-  product        Product?   @relation(fields: [productId], references: [id])
+  id           String     @id @default(cuid())
+  stockCheckId String
+  productId    String?
+  expectedQty  Int
+  actualQty    Int
+  resolved     Boolean    @default(false)
+  approvedById String?
+  approvedAt   DateTime?
+  notes        String?
+  stockCheck   StockCheck @relation(fields: [stockCheckId], references: [id], onDelete: Cascade)
+  product      Product?   @relation(fields: [productId], references: [id])
 }
 
 model Customer {
-  id               String           @id @default(cuid())
-  name             String
-  phone            String           @unique
-  altPhone         String?
-  email            String?
-  birthday         DateTime?
-  anniversary      DateTime?
-  familyWeddingAt  DateTime?
-  engagementAt     DateTime?
-  festivalsJson    String           @default("[]")
-  preferredMetal   String?
-  stage            CustomerStage    @default(PROSPECT)
-  source           String           @default("WALK_IN")
-  whatsappOptIn    Boolean          @default(false)
-  totalSpend       Float            @default(0)
-  purchaseCount    Int              @default(0)
-  notes            String?
-  lastActivityAt   DateTime         @default(now())
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  consents         Consent[]
-  visits           Visit[]
-  estimates        Estimate[]
-  feedback         Feedback[]
-  holds            Hold[]
-  bookings         Booking[]
-  messages         MessageLog[]
-  loyalty          LoyaltyAccount?
-  otpRequests      OtpAccessRequest[]
-  sales            SaleImport[]
-  personalOffers   PersonalOffer[]
-  payments         Payment[]
+  id              String             @id @default(cuid())
+  name            String
+  phone           String             @unique
+  altPhone        String?
+  email           String?
+  birthday        DateTime?
+  anniversary     DateTime?
+  familyWeddingAt DateTime?
+  engagementAt    DateTime?
+  festivalsJson   String             @default("[]")
+  preferredMetal  String?
+  stage           CustomerStage      @default(PROSPECT)
+  source          String             @default("WALK_IN")
+  whatsappOptIn   Boolean            @default(false)
+  totalSpend      Float              @default(0)
+  purchaseCount   Int                @default(0)
+  notes           String?
+  lastActivityAt  DateTime           @default(now())
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  consents        Consent[]
+  visits          Visit[]
+  estimates       Estimate[]
+  feedback        Feedback[]
+  holds           Hold[]
+  bookings        Booking[]
+  messages        MessageLog[]
+  loyalty         LoyaltyAccount?
+  otpRequests     OtpAccessRequest[]
+  sales           SaleImport[]
+  personalOffers  PersonalOffer[]
+  payments        Payment[]
 }
 
 model Consent {
@@ -228,23 +244,25 @@ model Consent {
 }
 
 model Visit {
-  id            String       @id @default(cuid())
-  customerId    String
-  greeterId     String?
-  staffId       String?
-  assignedCroId String?
-  purpose       String?
-  reason        String?
-  notes         String?
-  outcome       VisitOutcome @default(OPEN)
-  startedAt     DateTime     @default(now())
-  endedAt       DateTime?
-  customer      Customer     @relation(fields: [customerId], references: [id])
-  greeter       User?        @relation("VisitGreeter", fields: [greeterId], references: [id])
-  staff         User?        @relation("VisitStaff", fields: [staffId], references: [id])
-  assignedCro   User?        @relation("VisitAssignedCro", fields: [assignedCroId], references: [id])
-  items         VisitItem[]
-  estimates     Estimate[]
+  id                  String       @id @default(cuid())
+  customerId          String
+  greeterId           String?
+  staffId             String?
+  assignedCroId       String?
+  purpose             String?
+  reason              String?
+  notes               String?
+  outcome             VisitOutcome @default(OPEN)
+  clientRef           String?      @unique
+  startedAt           DateTime     @default(now())
+  endedAt             DateTime?
+  feedbackRequestedAt DateTime?
+  customer            Customer     @relation(fields: [customerId], references: [id])
+  greeter             User?        @relation("VisitGreeter", fields: [greeterId], references: [id])
+  staff               User?        @relation("VisitStaff", fields: [staffId], references: [id])
+  assignedCro         User?        @relation("VisitAssignedCro", fields: [assignedCroId], references: [id])
+  items               VisitItem[]
+  estimates           Estimate[]
 }
 
 model VisitItem {
@@ -257,22 +275,26 @@ model VisitItem {
 }
 
 model Estimate {
-  id           String         @id @default(cuid())
-  customerId   String
-  visitId      String?
-  itemsJson    String
-  subtotal     Float
-  discount     Float          @default(0)
-  total        Float
-  goldRateUsed Float?
-  status       String         @default("OPEN")
-  followupStop Boolean        @default(false)
-  validUntil   DateTime?
-  createdAt    DateTime       @default(now())
-  customer     Customer       @relation(fields: [customerId], references: [id])
-  visit        Visit?         @relation(fields: [visitId], references: [id])
-  saleLinks    SaleLink[]
-  lines        EstimateItem[]
+  id             String         @id @default(cuid())
+  customerId     String
+  visitId        String?
+  itemsJson      String
+  subtotal       Float
+  discount       Float          @default(0)
+  total          Float
+  goldRateUsed   Float?
+  status         String         @default("OPEN")
+  followupStop   Boolean        @default(false)
+  offerCode      String?
+  convertedAt    DateTime?
+  followupDay2At DateTime?
+  followupDay5At DateTime?
+  validUntil     DateTime?
+  createdAt      DateTime       @default(now())
+  customer       Customer       @relation(fields: [customerId], references: [id])
+  visit          Visit?         @relation(fields: [visitId], references: [id])
+  saleLinks      SaleLink[]
+  lines          EstimateItem[]
 }
 
 model EstimateItem {
@@ -300,16 +322,26 @@ model SaleLink {
 }
 
 model SaleImport {
-  id           String   @id @default(cuid())
-  externalRef  String   @unique
+  id           String    @id @default(cuid())
+  externalRef  String    @unique
   customerId   String?
   croUserId    String?
   visitId      String?
   amount       Float
   category     String?
-  isReturn     Boolean  @default(false)
-  soldAt       DateTime @default(now())
-  createdAt    DateTime @default(now())
+  isReturn     Boolean   @default(false)
+  returnOfRef  String?
+  productSku   String?
+  weightGrams  Float     @default(0)
+  makingCharge Float     @default(0)
+  stoneValue   Float     @default(0)
+  estimateId   String?
+  campaignId   String?
+  couponCode   String?
+  pointsEarned Int       @default(0)
+  source       String    @default("IMPORT")
+  soldAt       DateTime  @default(now())
+  createdAt    DateTime  @default(now())
   customer     Customer? @relation(fields: [customerId], references: [id])
   cro          User?     @relation(fields: [croUserId], references: [id])
 }
@@ -342,6 +374,7 @@ model Hold {
   lockedPrice    Float
   depositAmount  Float      @default(0)
   depositPolicy  String     @default("REFUNDABLE")
+  depositPaidAt  DateTime?
   expiresAt      DateTime
   remindedAt     DateTime?
   status         HoldStatus @default(ACTIVE)
@@ -361,6 +394,7 @@ model Booking {
   purpose      String?
   productIds   String    @default("[]")
   status       String    @default("CONFIRMED")
+  source       String    @default("STAFF")
   assignedToId String?
   remindedDay  Boolean   @default(false)
   remindedHour Boolean   @default(false)
@@ -370,27 +404,27 @@ model Booking {
 }
 
 model Campaign {
-  id              String       @id @default(cuid())
-  name            String
-  templateType    String       @default("CUSTOM")
-  goal            String?
-  segmentJson     String       @default("{}")
-  featuredJson    String       @default("[]")
-  channel         String       @default("WHATSAPP_TEMPLATE")
-  status          String       @default("DRAFT")
-  scheduledAt     DateTime?
-  startsAt        DateTime?
-  endsAt          DateTime?
-  messagesSent    Int          @default(0)
-  messagesRead    Int          @default(0)
-  holdsCreated    Int          @default(0)
-  visitsBooked    Int          @default(0)
-  paymentsCount   Int          @default(0)
-  salesWithin14d  Float        @default(0)
-  costAmount      Float        @default(0)
-  createdAt       DateTime     @default(now())
-  offers          Offer[]
-  messages        MessageLog[]
+  id             String       @id @default(cuid())
+  name           String
+  templateType   String       @default("CUSTOM")
+  goal           String?
+  segmentJson    String       @default("{}")
+  featuredJson   String       @default("[]")
+  channel        String       @default("WHATSAPP_TEMPLATE")
+  status         String       @default("DRAFT")
+  scheduledAt    DateTime?
+  startsAt       DateTime?
+  endsAt         DateTime?
+  messagesSent   Int          @default(0)
+  messagesRead   Int          @default(0)
+  holdsCreated   Int          @default(0)
+  visitsBooked   Int          @default(0)
+  paymentsCount  Int          @default(0)
+  salesWithin14d Float        @default(0)
+  costAmount     Float        @default(0)
+  createdAt      DateTime     @default(now())
+  offers         Offer[]
+  messages       MessageLog[]
 }
 
 model Offer {
@@ -410,10 +444,12 @@ model PersonalOffer {
   id            String    @id @default(cuid())
   customerId    String
   productId     String?
+  code          String?   @unique
   title         String
   discountType  String
   discountValue Float
   active        Boolean   @default(true)
+  usedAt        DateTime?
   validUntil    DateTime
   createdAt     DateTime  @default(now())
   customer      Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
@@ -424,9 +460,12 @@ model MessageLog {
   campaignId  String?
   customerId  String?
   channel     String
+  direction   String    @default("OUT")
   recipient   String
   body        String
   status      String    @default("QUEUED")
+  deliveredAt DateTime?
+  readAt      DateTime?
   costAmount  Float     @default(0)
   providerRef String?
   sentAt      DateTime?
@@ -458,32 +497,32 @@ model LoyaltyLedger {
 }
 
 model Coupon {
-  id           String          @id @default(cuid())
-  accountId    String?
-  customerId   String?
-  code         String          @unique
-  qrPayload    String?
-  value        Float
-  scopeJson    String          @default("{}")
-  status       String          @default("ACTIVE")
-  expiresAt    DateTime?
-  usedAt       DateTime?
-  usedInBill   String?
-  account      LoyaltyAccount? @relation(fields: [accountId], references: [id])
+  id         String          @id @default(cuid())
+  accountId  String?
+  customerId String?
+  code       String          @unique
+  qrPayload  String?
+  value      Float
+  scopeJson  String          @default("{}")
+  status     String          @default("ACTIVE")
+  expiresAt  DateTime?
+  usedAt     DateTime?
+  usedInBill String?
+  account    LoyaltyAccount? @relation(fields: [accountId], references: [id])
 }
 
 model Payment {
-  id          String    @id @default(cuid())
-  customerId  String?
-  amount      Float
-  purpose     String
-  status      String    @default("PENDING")
-  providerRef String?   @unique
-  paymentUrl  String?
-  panCollected Boolean  @default(false)
-  confirmedAt DateTime?
-  createdAt   DateTime  @default(now())
-  customer    Customer? @relation(fields: [customerId], references: [id])
+  id           String    @id @default(cuid())
+  customerId   String?
+  amount       Float
+  purpose      String
+  status       String    @default("PENDING")
+  providerRef  String?   @unique
+  paymentUrl   String?
+  panCollected Boolean   @default(false)
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  customer     Customer? @relation(fields: [customerId], references: [id])
 }
 
 model AuditLog {

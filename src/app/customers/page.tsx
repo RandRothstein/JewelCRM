@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, inr } from "@/lib/client";
 import { Badge, Field, Notice, PageHeader, stageTone } from "@/components/ui";
+import { t } from "@/lib/i18n";
 
 type Customer = {
   id: string;
@@ -18,6 +19,7 @@ const STAGES = ["LEAD", "PROSPECT", "INTERESTED", "ESTIMATED", "CUSTOMER", "REPE
 
 export default function CustomersPage() {
   const [rows, setRows] = useState<Customer[]>([]);
+  const [role, setRole] = useState("");
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [stage, setStage] = useState("");
   const [q, setQ] = useState("");
@@ -28,9 +30,10 @@ export default function CustomersPage() {
 
   const load = useCallback(async () => {
     try {
-      const d = await apiFetch<{ customers: Customer[]; stageCounts: Record<string, number> }>(`/api/customers?stage=${stage}&q=${encodeURIComponent(q)}`);
+      const d = await apiFetch<{ role?: string; customers: Customer[]; stageCounts: Record<string, number> }>(`/api/customers?stage=${stage}&q=${encodeURIComponent(q)}`);
       setRows(d.customers);
       setCounts(d.stageCounts);
+      if (d.role) setRole(d.role);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -56,12 +59,12 @@ export default function CustomersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Relationship book" title="Customers" description="Lifecycle stage, preferences and lifetime value in one respectful view.">
-        <button className="gold-button" onClick={() => setShowForm(!showForm)}>+ Add customer</button>
+      <PageHeader eyebrow={t("customers.eyebrow")} title={t("customers.title")} description="Lifecycle stage, preferences and lifetime value in one respectful view.">
+        {role !== "MARKETING_CRO" && <button className="gold-button" onClick={() => setShowForm(!showForm)}>+ Add customer</button>}
       </PageHeader>
       <Notice error={error} message={message} />
 
-      {showForm && (
+      {showForm && role !== "MARKETING_CRO" && (
         <form onSubmit={add} className="card grid gap-4 p-5 md:grid-cols-5">
           <Field label="Name"><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Phone"><input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
@@ -95,7 +98,7 @@ export default function CustomersPage() {
                 <td>{c._count.estimates}</td>
                 <td>{inr(c.totalSpend)}</td>
                 <td>{c.loyalty?.points || 0} pts</td>
-                <td><a className="font-semibold text-[#8b621f]" href={`/customers/${c.id}`}>View →</a></td>
+                <td><a className="font-semibold text-[#0f4c3a]" href={`/customers/${c.id}`}>View →</a></td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={8} className="text-center text-stone-500">No customers match.</td></tr>}

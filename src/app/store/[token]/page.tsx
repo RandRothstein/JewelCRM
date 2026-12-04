@@ -54,7 +54,7 @@ export default async function StorePage({ params }: { params: Promise<{ token: s
         {estimate && (
           <section className="rounded-3xl bg-[#fffdfa] p-6 text-[#292724]">
             <h2 className="font-serif text-2xl">Your estimate</h2>
-            <ul className="mt-3 divide-y divide-[#eee4d4] text-sm">
+            <ul className="mt-3 divide-y divide-[#e3ece7] text-sm">
               {estimate.lines.map((l) => <li key={l.id} className="flex justify-between py-2"><span>{l.label}</span><span>{inr(l.quotedPrice)}</span></li>)}
             </ul>
             <div className="mt-4 flex items-end justify-between border-t pt-4"><span className="text-stone-500">Total</span><strong className="text-3xl">{inr(estimate.total)}</strong></div>

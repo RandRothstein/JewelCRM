@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, inr } from "@/lib/client";
 import { Badge, Field, Notice, PageHeader } from "@/components/ui";
+import { t } from "@/lib/i18n";
 
 type Product = {
   id: string;
@@ -26,6 +27,7 @@ export default function CatalogPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [racks, setRacks] = useState<Rack[]>([]);
   const [rates, setRates] = useState<Record<string, number>>({});
+  const [role, setRole] = useState("");
   const [days, setDays] = useState(90);
   const [form, setForm] = useState(empty);
   const [show, setShow] = useState(false);
@@ -36,11 +38,12 @@ export default function CatalogPage() {
 
   const load = useCallback(async () => {
     try {
-      const d = await apiFetch<{ products: Product[]; racks: Rack[]; rates: Record<string, number>; slowMoverDays: number }>("/api/products");
+      const d = await apiFetch<{ role?: string; products: Product[]; racks: Rack[]; rates: Record<string, number>; slowMoverDays: number }>("/api/products");
       setProducts(d.products);
       setRacks(d.racks);
       setRates(d.rates);
       setDays(d.slowMoverDays);
+      if (d.role) setRole(d.role);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -76,15 +79,18 @@ export default function CatalogPage() {
     }
   }
 
+  const canEditCatalog = role === "OWNER" || role === "MANAGER" || role === "SUPPORT";
   const shown = products.filter((p) => (!onlySlow || p.slowMover) && (!filter || `${p.name} ${p.sku} ${p.category}`.toLowerCase().includes(filter.toLowerCase())));
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Merchandise intelligence" title="Jewellery catalog" description={`Live gold pricing, rack placement and ageing. Pieces older than ${days} days are flagged slow movers.`}>
-        <div className="flex flex-wrap gap-2">
-          <label className="soft-button cursor-pointer">Import XLSX<input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} /></label>
-          <button className="gold-button" onClick={() => setShow(!show)}>+ Add product</button>
-        </div>
+      <PageHeader eyebrow={t("catalog.eyebrow")} title={t("catalog.title")} description={`Live gold pricing, rack placement and ageing. Pieces older than ${days} days are flagged slow movers.`}>
+        {canEditCatalog && (
+          <div className="flex flex-wrap gap-2">
+            <label className="soft-button cursor-pointer">Import XLSX<input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} /></label>
+            <button className="gold-button" onClick={() => setShow(!show)}>+ Add product</button>
+          </div>
+        )}
       </PageHeader>
       <Notice error={error} message={message} />
       <div className="text-sm text-stone-500">Today&apos;s rates: {Object.entries(rates).map(([k, v]) => `${k} ${inr(v)}/g`).join(" · ") || "No gold rates set — enter them in Settings."}</div>
@@ -132,7 +138,7 @@ export default function CatalogPage() {
             <p className="mt-1 text-sm text-stone-500">{p.category} · {p.purity} · {p.weightGrams}g</p>
             <div className="mt-5 text-2xl font-semibold">{inr(p.price)}</div>
             <div className="text-xs text-stone-500">{p.priceOverride ? "Fixed price" : `@ ${inr(p.goldRate)}/g + making + stones`}</div>
-            <div className="mt-4 flex justify-between border-t border-[#eee4d4] pt-3 text-xs text-stone-500">
+            <div className="mt-4 flex justify-between border-t border-[#e3ece7] pt-3 text-xs text-stone-500">
               <span>{p.rack?.code || "Unassigned"}</span>
               <span>{p.stockQty} in stock</span>
             </div>

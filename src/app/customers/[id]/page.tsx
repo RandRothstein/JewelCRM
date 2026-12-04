@@ -1,8 +1,12 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSession, isElevated } from "@/lib/auth";
 import { canSeeFullCustomer } from "@/lib/roles";
 import { Badge, stageTone } from "@/components/ui";
+import { SimulateReply } from "@/components/simulate-reply";
+import { whatsappProvider } from "@/lib/adapters/whatsapp";
+import { isPracticeMode } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -24,12 +28,15 @@ export default async function CustomerProfile({ params }: { params: Promise<{ id
       messages: { orderBy: { createdAt: "desc" }, take: 50 },
       feedback: true,
       loyalty: true,
+      bookings: true,
+      sales: true,
     },
   });
   if (!c) notFound();
 
   const full = canSeeFullCustomer(session.role) || session.role === "SALES_CRO" || isElevated(session);
   const canExport = canSeeFullCustomer(session.role) || isElevated(session);
+  const showSimulator = session.role !== "GREETER" && (whatsappProvider() === "mock" || (await isPracticeMode()));
 
   const events: TimelineEvent[] = [
     ...c.visits.map((v) => ({
@@ -50,13 +57,30 @@ export default async function CustomerProfile({ params }: { params: Promise<{ id
       title: `Hold · ${h.product.name} (${h.status})`,
       detail: `Locked ${inr(h.lockedPrice)} @ ${inr(h.lockedGoldRate)}/g${h.depositAmount ? ` · deposit ${inr(h.depositAmount)}` : ""}`,
     })),
-    ...c.messages.map((m) => ({ at: m.createdAt, kind: "MESSAGE", title: `${m.channel} · ${m.status}`, detail: m.body })),
-    ...c.feedback.map((f) => ({ at: f.createdAt, kind: "FEEDBACK", title: `Feedback NPS ${f.nps}`, detail: f.comment || undefined })),
+    ...c.messages.map((m) => ({
+      at: m.createdAt,
+      kind: m.direction === "IN" ? "REPLY" : "MESSAGE",
+      title: m.direction === "IN" ? "Customer replied on WhatsApp" : `${m.channel} · ${m.status}`,
+      detail: m.body,
+    })),
+    ...c.feedback.map((f) => ({ at: f.createdAt, kind: "FEEDBACK", title: `Feedback NPS ${f.nps}${f.bridal ? " · bridal" : ""}`, detail: f.comment || undefined })),
+    ...c.bookings.map((b) => ({
+      at: b.createdAt,
+      kind: "BOOKING",
+      title: `Booking · ${b.status} (${b.source})`,
+      detail: `${fmt(b.scheduledAt)}${b.purpose ? ` · ${b.purpose}` : ""}`,
+    })),
+    ...c.sales.map((s) => ({
+      at: s.soldAt,
+      kind: s.isReturn ? "RETURN" : "SALE",
+      title: s.isReturn ? `Return ${s.externalRef} · −${inr(s.amount)}` : `Bill ${s.externalRef} · ${inr(s.amount)}`,
+      detail: s.isReturn ? `Return of ${s.returnOfRef}` : s.pointsEarned ? `${s.pointsEarned} loyalty points earned` : undefined,
+    })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
 
   return (
     <div className="space-y-6">
-      <a href="/customers" className="text-sm font-semibold text-[#8b621f]">← Customers</a>
+      <Link href="/customers" className="text-sm font-semibold text-[#0f4c3a]">← Customers</Link>
       <section className="card p-6 md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="eyebrow">Customer profile</div>
@@ -87,6 +111,8 @@ export default async function CustomerProfile({ params }: { params: Promise<{ id
         <div className="card p-5"><div className="eyebrow">Lifetime spend</div><div className="mt-3 font-serif text-3xl">{full ? inr(c.totalSpend) : "—"}</div><div className="text-sm text-stone-500">{c.purchaseCount} purchases</div></div>
       </section>
 
+      {showSimulator && <SimulateReply customerId={c.id} />}
+
       <section className="card p-6">
         <div className="eyebrow">Timeline</div>
         <ol className="mt-4 space-y-4">
@@ -95,7 +121,7 @@ export default async function CustomerProfile({ params }: { params: Promise<{ id
             <li key={i} className="flex gap-4 border-l-2 border-[#e6d4b0] pl-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={e.kind === "FEEDBACK" ? "amber" : e.kind === "MESSAGE" ? "stone" : "gold"}>{e.kind}</Badge>
+                  <Badge tone={e.kind === "FEEDBACK" ? "amber" : e.kind === "MESSAGE" ? "stone" : e.kind === "SALE" || e.kind === "REPLY" ? "green" : e.kind === "RETURN" ? "red" : "gold"}>{e.kind}</Badge>
                   <span className="font-semibold">{e.title}</span>
                   <span className="text-xs text-stone-500">{fmt(e.at)}</span>
                 </div>

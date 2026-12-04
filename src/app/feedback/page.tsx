@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, fmtDateTime } from "@/lib/client";
 import { Badge, Field, Notice, PageHeader } from "@/components/ui";
+import { t } from "@/lib/i18n";
 
 type Feedback = {
   id: string;
@@ -64,7 +65,11 @@ export default function FeedbackPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Voice of customer" title="Feedback & NPS" description="Mock WhatsApp survey submissions. Low scores and bridal feedback should be reviewed by the owner and acknowledged by the CRO." />
+      <PageHeader
+        eyebrow={t("feedback.eyebrow")}
+        title={t("feedback.title")}
+        description="NPS requests go out on WhatsApp after each visit and replies land here automatically. Low scores and bridal feedback alert the owner; the CRO acknowledges them."
+      />
       <Notice error={error} message={message} />
 
       {summary && (
@@ -84,7 +89,7 @@ export default function FeedbackPage() {
           post({ action: "submit", ...form, nps: Number(form.nps) }, "Feedback recorded.");
         }}
       >
-        <div className="eyebrow md:col-span-6">Submit mock survey response</div>
+        <div className="eyebrow md:col-span-6">Record feedback taken in person or by phone</div>
         <div className="md:col-span-2">
           <Field label="Customer">
             <select value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })}>
@@ -117,10 +122,10 @@ export default function FeedbackPage() {
             <div className="text-xs text-stone-500">Store {f.storeRating ?? "—"} · Staff {f.staffRating ?? "—"} · Collection {f.collectionRating ?? "—"}</div>
             {f.ownerComment && <div className="rounded-xl bg-[#faf4e8] p-3 text-sm"><strong>Owner:</strong> {f.ownerComment}</div>}
             <div className="flex flex-wrap items-center gap-3">
-              {canAck && !f.croAcknowledgedAt && <button className="soft-button" onClick={() => post({ action: "acknowledge", feedbackId: f.id }, "Acknowledged.")}>Acknowledge</button>}
+              {canAck && !f.croAcknowledgedAt && <button className="soft-button" onClick={() => post({ action: "acknowledge", feedbackId: f.id }, "Acknowledged.")}>{t("acknowledge")}</button>}
               {isOwner && (
                 <>
-                  <input className="!w-72" placeholder="Owner comment" value={ownerText[f.id] || ""} onChange={(e) => setOwnerText({ ...ownerText, [f.id]: e.target.value })} />
+                  <input className="!w-72" placeholder={t("ownerComment")} value={ownerText[f.id] || ""} onChange={(e) => setOwnerText({ ...ownerText, [f.id]: e.target.value })} />
                   <button className="gold-button" disabled={!ownerText[f.id]} onClick={() => post({ action: "ownerComment", feedbackId: f.id, comment: ownerText[f.id] }, "Owner comment saved.")}>Save comment</button>
                 </>
               )}

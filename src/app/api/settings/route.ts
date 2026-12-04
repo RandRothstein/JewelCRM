@@ -8,12 +8,27 @@ export async function GET(req: NextRequest) {
   const auth = await requireSession();
   if ("error" in auth) return auth.error;
   const month = req.nextUrl.searchParams.get("month") || new Date().toISOString().slice(0, 7);
+  const management = MANAGEMENT.includes(auth.session.role);
   const [settings, rates, costs] = await Promise.all([
-    prisma.setting.findMany({ orderBy: { key: "asc" } }),
+    management ? prisma.setting.findMany({ orderBy: { key: "asc" } }) : Promise.resolve([]),
     prisma.goldRate.findMany({ orderBy: [{ purity: "asc" }, { effectiveAt: "desc" }], take: 60 }),
-    prisma.monthlyCostLine.findMany({ where: { month }, orderBy: { createdAt: "desc" } }),
+    management ? prisma.monthlyCostLine.findMany({ where: { month }, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
   ]);
-  return NextResponse.json({ settings, rates, costs, month, role: auth.session.role });
+  return NextResponse.json({
+    settings,
+    rates,
+    costs,
+    month,
+    role: auth.session.role,
+    providers: management
+      ? {
+          whatsapp: process.env.WHATSAPP_PROVIDER === "meta" ? "meta" : "mock",
+          payments: process.env.PAYMENT_PROVIDER === "razorpay" ? "razorpay" : "mock",
+          rfid: process.env.RFID_PROVIDER === "reader" ? "reader" : "mock",
+          jobsScheduler: process.env.JOBS_ENABLED === "true",
+        }
+      : null,
+  });
 }
 
 export async function POST(req: NextRequest) {

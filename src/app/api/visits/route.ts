@@ -3,9 +3,11 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { auditLog } from "@/lib/audit";
 import { refreshCustomerStage } from "@/lib/stages";
-import { getSettingNumber } from "@/lib/settings";
 import { getLatestRates, computeProductPrice } from "@/lib/rates";
-import { requireSession, badRequest, normalizePhone } from "@/lib/api";
+import { requireSession, badRequest, normalizePhone, parseDate } from "@/lib/api";
+import { priceWithOffer } from "@/lib/offers";
+import { attribute } from "@/lib/attribution";
+import { canSellOnFloor, canStartVisit } from "@/lib/roles";
 
 const OUTCOMES = ["BOUGHT", "ESTIMATE", "BROWSE", "LEFT"] as const;
 
@@ -18,13 +20,18 @@ const visitInclude = {
 } as const;
 
 export async function GET(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["GREETER", "SALES_CRO", "MANAGER", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const status = req.nextUrl.searchParams.get("status") || "open";
+  const isSalesCro = auth.session.role === "SALES_CRO";
 
-  const [visits, cros, products, rates] = await Promise.all([
+  const now = new Date();
+  const [visits, cros, products, rates, racks, activeShifts, openCounts] = await Promise.all([
     prisma.visit.findMany({
-      where: status === "open" ? { endedAt: null } : {},
+      where: {
+        ...(status === "open" ? { endedAt: null } : {}),
+        ...(isSalesCro ? { assignedCroId: auth.session.userId } : {}),
+      },
       include: visitInclude,
       orderBy: { startedAt: "desc" },
       take: status === "open" ? 100 : 50,
@@ -36,13 +43,36 @@ export async function GET(req: NextRequest) {
     }),
     prisma.product.findMany({ where: { available: true, stockQty: { gt: 0 } }, orderBy: { name: "asc" } }),
     getLatestRates(),
+    prisma.rack.findMany({ orderBy: { code: "asc" } }),
+    prisma.staffShift.findMany({
+      where: { plannedStart: { lte: now }, plannedEnd: { gte: now }, user: { role: "SALES_CRO", active: true } },
+      include: { rack: true },
+    }),
+    prisma.visit.groupBy({
+      by: ["assignedCroId"],
+      where: { endedAt: null, assignedCroId: { not: null } },
+      _count: true,
+    }),
   ]);
+  const shiftByCro = new Map(activeShifts.map((s) => [s.userId, s]));
+  const loadByCro = new Map(openCounts.map((o) => [o.assignedCroId, o._count]));
   return NextResponse.json({
+    role: auth.session.role,
     visits: visits.map((v) => ({
       ...v,
       estimates: v.estimates.map((e) => ({ ...e, saleLinks: e.saleLinks.map((l) => ({ token: l.token })) })),
     })),
-    cros,
+    racks: racks.map((r) => ({ id: r.id, code: r.code, name: r.name, location: r.location })),
+    cros: cros.map((c) => {
+      const shift = shiftByCro.get(c.id);
+      return {
+        ...c,
+        rackId: shift?.rackId ?? null,
+        rackCode: shift?.rack?.code ?? null,
+        rackName: shift?.rack?.name ?? null,
+        openCount: loadByCro.get(c.id) ?? 0,
+      };
+    }),
     products: products.map((p) => ({
       id: p.id,
       sku: p.sku,
@@ -54,16 +84,18 @@ export async function GET(req: NextRequest) {
   });
 }
 
-async function pickCro() {
+async function pickCro(rackId?: string | null) {
   const cros = await prisma.user.findMany({ where: { role: "SALES_CRO", active: true } });
   if (!cros.length) return null;
   const now = new Date();
   const onShift = await prisma.staffShift.findMany({
     where: { userId: { in: cros.map((c) => c.id) }, plannedStart: { lte: now }, plannedEnd: { gte: now } },
   });
+  const counterIds = rackId ? new Set(onShift.filter((s) => s.rackId === rackId).map((s) => s.userId)) : new Set<string>();
+  const counterPool = rackId ? cros.filter((c) => counterIds.has(c.id)) : [];
   const shiftIds = new Set(onShift.map((s) => s.userId));
   const pool = cros.filter((c) => shiftIds.has(c.id));
-  const candidates = pool.length ? pool : cros;
+  const candidates = counterPool.length ? counterPool : pool.length ? pool : cros;
   const open = await prisma.visit.groupBy({
     by: ["assignedCroId"],
     where: { endedAt: null, assignedCroId: { in: candidates.map((c) => c.id) } },
@@ -74,19 +106,30 @@ async function pickCro() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["GREETER", "SALES_CRO", "MANAGER", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const { session } = auth;
   const body = await req.json().catch(() => ({}));
   const action = String(body.action || "start");
 
   if (action === "start") {
-    const name = String(body.name || "").trim();
-    const phone = normalizePhone(body.phone);
-    if (!name || phone.length < 8) return badRequest("Name and a valid phone number are required");
-    const optIn = Boolean(body.whatsappConsent);
+    if (!canStartVisit(session.role)) return badRequest("Only greeters or managers can start and assign visits", 403);
+    const clientRef = body.clientRef ? String(body.clientRef).slice(0, 64) : null;
+    if (clientRef) {
+      const replay = await prisma.visit.findUnique({ where: { clientRef }, include: visitInclude });
+      if (replay) return NextResponse.json({ visit: replay, returning: true, duplicate: true });
+    }
+    const offlineAt = parseDate(body.startedAt);
+    const startedAt = offlineAt && offlineAt.getTime() <= Date.now() && offlineAt.getTime() > Date.now() - 86400000 ? offlineAt : new Date();
+    const rawName = String(body.name || "").trim();
+    const rawPhone = normalizePhone(body.phone);
+    const hasDetails = Boolean(rawName && rawPhone.length >= 8);
+    const tag = randomUUID().slice(0, 6).toUpperCase();
+    const name = rawName || `Walk-in #${tag}`;
+    const phone = hasDetails ? rawPhone : `WALKIN-${randomUUID().slice(0, 12)}`;
+    const optIn = hasDetails && Boolean(body.whatsappConsent);
 
-    const existing = await prisma.customer.findUnique({ where: { phone } });
+    const existing = hasDetails ? await prisma.customer.findUnique({ where: { phone } }) : null;
     const customer = existing
       ? await prisma.customer.update({
           where: { id: existing.id },
@@ -102,8 +145,9 @@ export async function POST(req: NextRequest) {
     const openVisit = await prisma.visit.findFirst({ where: { customerId: customer.id, endedAt: null } });
     if (openVisit) return badRequest("This customer already has an open visit", 409);
 
+    const rackId = body.rackId ? String(body.rackId) : null;
     let assignedCroId: string | null = body.assignedCroId ? String(body.assignedCroId) : null;
-    if (!assignedCroId) assignedCroId = (await pickCro())?.id ?? null;
+    if (!assignedCroId) assignedCroId = (await pickCro(rackId))?.id ?? null;
 
     const visit = await prisma.visit.create({
       data: {
@@ -111,12 +155,15 @@ export async function POST(req: NextRequest) {
         greeterId: session.userId,
         staffId: session.userId,
         assignedCroId,
+        clientRef,
+        startedAt,
         reason: body.reason ? String(body.reason) : null,
         purpose: body.reason ? String(body.reason) : null,
       },
       include: visitInclude,
     });
-    await auditLog("CREATE", "Visit", visit.id, session.userId, { customerId: customer.id, assignedCroId, returning: Boolean(existing) });
+    const campaignId = await attribute(customer.id, "visit");
+    await auditLog("CREATE", "Visit", visit.id, session.userId, { customerId: customer.id, assignedCroId, rackId, returning: Boolean(existing), campaignId });
     await refreshCustomerStage(customer.id);
     return NextResponse.json({ visit, returning: Boolean(existing) }, { status: 201 });
   }
@@ -124,6 +171,11 @@ export async function POST(req: NextRequest) {
   const visitId = String(body.visitId || "");
   const visit = await prisma.visit.findUnique({ where: { id: visitId }, include: { items: true } });
   if (!visit) return badRequest("Visit not found", 404);
+
+  if (!canSellOnFloor(session.role)) return badRequest("Only the assigned Sales CRO can perform floor selling actions", 403);
+  if (session.role === "SALES_CRO" && visit.assignedCroId !== session.userId) {
+    return badRequest("You can only manage visits assigned to you", 403);
+  }
 
   if (action === "addProduct") {
     if (visit.endedAt) return badRequest("Visit already ended", 409);
@@ -160,13 +212,15 @@ export async function POST(req: NextRequest) {
       };
     });
     const subtotal = lines.reduce((s, l) => s + l.quotedPrice, 0);
-    const discount = Math.max(0, Number(body.discount) || 0);
-    const maxPct = await getSettingNumber("maxStaffDiscountPct", 3);
-    const privileged = session.role === "OWNER" || session.role === "MANAGER";
-    if (!privileged && discount > (subtotal * maxPct) / 100) {
-      return badRequest(`Discount exceeds the ${maxPct}% staff limit; ask a manager`, 403);
-    }
-    if (discount > subtotal) return badRequest("Discount cannot exceed subtotal");
+    const priced = await priceWithOffer({
+      customerId: visit.customerId,
+      subtotal,
+      staffDiscount: Math.max(0, Number(body.discount) || 0),
+      offerCode: body.offerCode ? String(body.offerCode) : null,
+      privileged: false,
+    });
+    if (!priced.ok) return badRequest(priced.error, priced.status);
+    const discount = priced.discount;
     const total = subtotal - discount;
     const primaryRate = rates["22K"] ?? lines[0]?.goldRate ?? null;
 
@@ -178,6 +232,7 @@ export async function POST(req: NextRequest) {
         subtotal,
         discount,
         total,
+        offerCode: priced.offerCode,
         goldRateUsed: primaryRate,
         validUntil: new Date(Date.now() + 7 * 86400000),
         lines: { create: lines },
@@ -185,7 +240,7 @@ export async function POST(req: NextRequest) {
       },
       include: { lines: true, saleLinks: true },
     });
-    await auditLog("CREATE", "Estimate", estimate.id, session.userId, { visitId, total, discount });
+    await auditLog("CREATE", "Estimate", estimate.id, session.userId, { visitId, total, discount, offerCode: priced.offerCode });
     await refreshCustomerStage(visit.customerId);
     return NextResponse.json(estimate, { status: 201 });
   }

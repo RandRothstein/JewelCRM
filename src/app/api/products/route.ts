@@ -7,7 +7,7 @@ import { getLatestRates, computeProductPrice } from "@/lib/rates";
 import { requireSession, badRequest } from "@/lib/api";
 
 export async function GET() {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "MARKETING_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const [products, racks, rates, days] = await Promise.all([
     prisma.product.findMany({ include: { rack: true }, orderBy: { name: "asc" } }),
@@ -16,6 +16,7 @@ export async function GET() {
     getSettingNumber("slowMoverDays", 90),
   ]);
   return NextResponse.json({
+    role: auth.session.role,
     rates,
     slowMoverDays: days,
     racks,
@@ -27,7 +28,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireSession(["OWNER", "MANAGER", "SUPPORT", "SALES_CRO", "MARKETING_CRO"]);
+  const auth = await requireSession(["OWNER", "MANAGER", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const { session } = auth;
   const b = await req.json().catch(() => ({}));

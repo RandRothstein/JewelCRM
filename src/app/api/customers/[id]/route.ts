@@ -20,7 +20,7 @@ const fullInclude = {
 } as const;
 
 export async function GET(req: NextRequest, ctx: Ctx) {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "MARKETING_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const { session } = auth;
   const { id } = await ctx.params;
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 }
 
 export async function PATCH(req: NextRequest, ctx: Ctx) {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const { session } = auth;
   const { id } = await ctx.params;

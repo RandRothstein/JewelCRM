@@ -4,7 +4,7 @@ import { auditLog } from "@/lib/audit";
 import { requireSession, badRequest } from "@/lib/api";
 
 export async function POST(req: NextRequest) {
-  const auth = await requireSession();
+  const auth = await requireSession(["OWNER", "MANAGER", "SALES_CRO", "MARKETING_CRO", "SUPPORT"]);
   if ("error" in auth) return auth.error;
   const b = await req.json().catch(() => ({}));
   if (!b.to || !b.body) return badRequest("`to` and `body` are required");
